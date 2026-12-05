@@ -52,13 +52,16 @@ class KandinskyImageSRUpscale(io.ComfyNode):
                                tooltip="fast: the transformer's norms, modulation, residual and RoPE in fused kernels (CUDA with "
                                        "Triton), the same arithmetic in another reduction order: as close to the reference as exact, "
                                        "faster. exact: the reference's ops, bit for bit."),
+                io.Combo.Input("stitch", options=["pixels", "latent"], default="pixels",
+                               tooltip="pixels: decode every tile and blend in RGB (reference behavior, slightly sharper seams). "
+                                       "latent: blend tiles in latent space and decode once at the end (faster, fewer VAE calls)."),
             ],
             outputs=[io.Image.Output()],
         )
 
     @classmethod
-    def execute(cls, model, vae, image, scale, creativity, tile_batch_size, kernels) -> io.NodeOutput:
-        return io.NodeOutput(upscale.upscale(model, vae, image, SCALES[scale], creativity, tile_batch_size, kernels))
+    def execute(cls, model, vae, image, scale, creativity, tile_batch_size, kernels, stitch="pixels") -> io.NodeOutput:
+        return io.NodeOutput(upscale.upscale(model, vae, image, SCALES[scale], creativity, tile_batch_size, kernels, stitch))
 
 
 NODES = [LoadKandinskyImageSRModel, KandinskyImageSRUpscale]
