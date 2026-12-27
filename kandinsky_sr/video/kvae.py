@@ -11,6 +11,7 @@ import logging
 import math
 
 import torch
+from tqdm import tqdm
 import torch.nn as nn
 import torch.nn.functional as F
 import comfy_kitchen as ck
@@ -558,14 +559,15 @@ class KVAE:
         with comfy.model_management.cuda_device_context(device):
             z = (latent.to(device) / self.scaling_factor).permute(3, 0, 1, 2).unsqueeze(0).to(self.dtype)
             if len(bands) == 1:
-                for x in model.decode_segments(z, 1, True, canvas_pieces(4 * h, 4 * w)):
+                for x in tqdm(model.decode_segments(z, 1, True, canvas_pieces(4 * h, 4 * w)),
+                              total=max(t - 1, 1), desc="VAE decode"):
                     yield to_uint8(x[0]).permute(1, 2, 3, 0)
                 return
             frames = 4 * t - 3
             out = torch.empty((frames, 16 * h, 16 * w, 3), dtype=torch.uint8)
             dim = 3 + axis  # latent dim of the split axis in z [1, C, T, h, w]
             prev_end = 0
-            for start, end in bands:
+            for band, (start, end) in enumerate(bands, 1):
                 zb = z.narrow(dim, start, end - start)
                 bh, bw = zb.shape[3], zb.shape[4]
                 ramp = None
@@ -574,7 +576,8 @@ class KVAE:
                     ramp = ((torch.arange(n, device=device, dtype=torch.float32) + 0.5) / n).view(-1, 1, 1) if axis == 0 else \
                         ((torch.arange(n, device=device, dtype=torch.float32) + 0.5) / n).view(1, -1, 1)
                 f0 = 0
-                for x in model.decode_segments(zb, 1, True, canvas_pieces(4 * bh, 4 * bw)):
+                for x in tqdm(model.decode_segments(zb, 1, True, canvas_pieces(4 * bh, 4 * bw)),
+                              total=max(t - 1, 1), desc=f"VAE decode band {band}/{len(bands)}"):
                     rgb = to_uint8(x[0]).permute(1, 2, 3, 0)  # (n, H_band, W_band, 3)
                     n_f = rgb.shape[0]
                     region = out[f0:f0 + n_f].narrow(1 + axis, 16 * start, rgb.shape[1 + axis])

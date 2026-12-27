@@ -7,6 +7,7 @@ from fractions import Fraction
 
 import numpy as np
 import torch
+from tqdm import tqdm
 
 import comfy.model_management
 import comfy.utils
@@ -212,6 +213,16 @@ class KandinskyVideoSRUpscale(io.ComfyNode):
         upscaler = models.upscaler(plan.tiling)
         steps = len(starts) * len(plan.tiles) * (models.cards[0].dit.sampler["nfe"] + 1)
         progress = comfy.utils.ProgressBar(steps)
+        console = tqdm(total=steps, desc="Kandinsky SR")
+        node_update = progress.update
+
+        def update(n=1):
+            node_update(n)
+            console.update(n)
+            if console.n >= console.total:
+                console.close()  # finish the line now, not at cleanup
+
+        progress.update = update
         timings, written, writer = {}, [0], None
         try:
             with comfy.model_management.cuda_device_context(device):
